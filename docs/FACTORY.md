@@ -366,7 +366,7 @@ These are gaps found while running the factory. Revisit them after the full set 
 6. **A release is made on every green push to `main`**, including changes that only touch docs.
 7. **The trust-root list was incomplete.** Solved: `.envrc`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `flake.nix` and `flake.lock` were added, and the list now lives in one place, `.github/CODEOWNERS`.
 8. **The build station missed its first run.** Issue #5 got `factory:planned` 36 seconds before PR #6 merged `build.yml`. GitHub runs issue-event workflows from `main`, so nothing ran. A workflow is only live after it is merged.
-9. **There was no glossary.** One concept had several names: trust root, protected path, intent/oracle paths, `intent-change` files. Define each term once (station, gate, oracle, hidden test, trust root, plan, approver and so on) and use only those names in docs, code and labels.
+9. **There was no glossary.** One concept had several names: trust root, protected path, intent/oracle paths, `intent-change` files. Solved: [`glossary.md`](glossary.md) defines each term once (station, gate, oracle, hidden test, trust root, plan, approver and so on). Use only those names in docs, code and labels.
 10. **There is no route for factory changes.** Most findings from running the factory are changes to workflows, gates or docs (#19, #20, #22). Triage blocks them because they are not product behavior, and the build bot cannot push to `.github/workflows/`. Today they are built by hand. Step E needs a route for them, with the owner as reviewer.
 11. **Plan detail does not match change size.** For small features the plan agent writes the full code, so the human reviews the code twice. Revisit this when changes grow.
 
