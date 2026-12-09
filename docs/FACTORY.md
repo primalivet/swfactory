@@ -67,9 +67,10 @@ changing a gate, prompt, or rule, not just the code.
 Desired GitHub state is declared at the top of `factory/github.ts`.
 
 ```
- factory/github.ts   LABELS, PROTECTION, SECRETS, BOTS
+ factory/github.ts   LABELS, PROTECTION, ACTIONS_POLICY, SECRETS, BOTS
         │
-        ├── setup  ──► create/update labels, branch protection (idempotent)
+        ├── setup  ──► create/update labels, branch protection,
+        │                Actions policy for gates.yml (idempotent)
         └── assert ──► compare GitHub with the declared state; exit 1 on drift,
                        print a fix per problem
 ```
@@ -78,6 +79,7 @@ Desired GitHub state is declared at the top of `factory/github.ts`.
 |---------------------------|-------------------|-----------------------------|
 | labels                    | yes               | yes; also unknown `factory:*` |
 | branch protection on main | yes               | yes                         |
+| Actions policy (gates.yml may use `pull_request_target`) | yes | yes |
 | secrets                   | no (values)       | names only                  |
 | GitHub App exists         | no                | yes (bot user)              |
 | App permissions, install  | no                | no: user tokens cannot read them; checked by hand |
