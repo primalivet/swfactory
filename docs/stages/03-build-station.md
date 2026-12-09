@@ -1,7 +1,12 @@
-# Stage 3 — first run of the build station
+# Stage 3: first run of the build station
 
-Step B in practice: a human writes the issue and plan, the agent builds in
-Actions, the human reviews. One issue, end to end.
+The build station took one issue from plan to merged pull request (PR), and the result passed all 8 hidden tests. The run also exposed a hole: the hidden test sat in the agent's checkout, where it could have read it.
+
+This is step B in practice. A human writes the issue and the plan, the agent builds the change in GitHub Actions (GitHub's built-in automation), and the human reviews it.
+
+## Timeline
+
+The diagram shows who did what, minute by minute.
 
 ```
  08:35  human: issue #8 (template sections), factory:new → factory:triaged
@@ -17,6 +22,14 @@ Actions, the human reviews. One issue, end to end.
  09:11  human: remove factory:review from the closed issue by hand
 ```
 
+In words:
+
+1. At 08:35 a human opened issue #8, triaged it, and posted a plan. The plan named 4 files and said the id-reuse test must fail if `rm` does nothing.
+2. At 08:41 the human approved the plan with `factory:planned`. The build station built the task, preflight passed, and the agent finished in one iteration in 42 seconds. The bot pushed a branch and opened PR #9.
+3. At 08:42 CI (the checks GitHub runs on every PR) passed, but the protected-paths gate failed because the PR changed the spec and tests without `intent-change`.
+4. At 08:47 the human added `intent-change`, approved and merged. The release built, and the hidden test passed 8/8 on `main`.
+5. At 09:11 the human removed a leftover `factory:review` label by hand.
+
 ## Run numbers
 
 | Metric           | Value                                 |
@@ -29,27 +42,18 @@ Actions, the human reviews. One issue, end to end.
 | files changed    | the 4 the plan named, nothing else    |
 | hidden test      | 8/8                                   |
 
-Cost is about 4.6× the bench run for the same task. The task text differs (issue +
-plan instead of `task.md`). n = 1; do not read more into it.
+The cost was about 4.6 times the benchmark run for the same task. The task text was different, though: an issue plus a plan instead of `task.md`. With only one run, do not read more into it.
 
 ## What worked
 
-- **Bot PRs trigger workflows.** `ci.yml` ran on PR #9. Opened with the
-  Actions `GITHUB_TOKEN`, it would not have (the reason for the GitHub App).
-- **Protected paths caught the bot.** The plan changes `app/SPEC.md` and
-  `tests/blackbox/`; the gate stayed red until a human added `intent-change`.
-- **Review by the owner works on bot PRs.** Approval counted, because the
-  author is `swfactory-build[bot]`.
-- **The plan was followed.** Same production code as the bench runs.
-  `remove()` mirrors `complete()`, `rm` reuses `parseId`. The id-reuse test
-  is the strong version the plan asked for:
+- **Bot PRs start workflows.** `ci.yml` ran on PR #9. A PR opened with Actions' own `GITHUB_TOKEN` would not have started it, which is why the factory uses a GitHub App.
+- **Protected paths caught the bot.** The plan changed `app/SPEC.md` and `tests/blackbox/`, and the gate stayed red until a human added `intent-change`.
+- **The owner could review bot PRs.** The approval counted, because the PR's author was `swfactory-build[bot]` and not the owner.
+- **The agent followed the plan.** It wrote the same production code as the benchmark runs: `remove()` mirrors `complete()`, and `rm` reuses `parseId`.
 
-  ```
-  add a ─► rm 1 ─► add b ─► "added 2"     fails if rm does nothing
-  ```
+The id-reuse test was the strong version the plan asked for. It adds `a`, removes item 1, adds `b`, and expects `added 2`, so it fails if `rm` does nothing.
 
-  The deepseek bench run wrote the weak version (`rm 2` after two adds).
-  Naming the failure mode in the plan was enough here.
+In the benchmark, deepseek wrote the weak version, which removed item 2 after two adds. Naming that failure mode in the plan was enough to avoid it here.
 
 ## What went wrong
 
@@ -64,27 +68,20 @@ plan instead of `task.md`). n = 1; do not read more into it.
 
 ## Checking the run
 
-The `runs-issue-N` artifact holds pi's JSON events. List the files the agent
-touched:
+The run's logs show the agent never opened the hidden test. Here is how to check that for any run.
+
+The `runs-issue-N` artifact (a file bundle saved by the workflow) holds pi's JSON events. These commands download it and list every file the agent read, edited or wrote:
 
 ```
 gh run download <run-id> -n runs-issue-N -D <dir>
 grep -ho '"name":"\(read\|edit\|write\)","arguments":{[^}]*"path":"[^"]*"' <dir>/*/iter-*.jsonl | sort | uniq -c
 ```
 
-Run 42189451976: reads and edits only in `app/`, `tests/blackbox/`,
-`package.json` (empty edit). No `factory/bench/`.
+In run 42189451976, the agent read and edited only files in `app/`, `tests/blackbox/` and `package.json` (the empty edit). It never touched `factory/bench/`.
 
 ## Lessons
 
-1. **The hidden test is only hidden if the harness hides it.** The bench
-   did this; the build station did not. Every place that runs an agent needs
-   the same isolation. Duplicated isolation logic drifts.
-2. **The plan is part of the agent's input.** It reaches the agent verbatim,
-   so it must not name the oracle. The planner (a human now, an agent at
-   step C) needs this rule.
-3. **A precise plan beats a model choice.** The plan named the weak-test
-   trap; the agent avoided it.
-4. **Owner PRs and bot PRs follow different review paths.** Bot PR: owner
-   approves. Owner PR: admin bypass, so no second pair of eyes. Factory
-   changes (the trust root) are the owner PRs.
+1. **A hidden test is only hidden if the harness hides it.** The benchmark hid it, and the build station did not. Every place that runs an agent needs the same isolation, and copies of that isolation logic drift apart.
+2. **The plan is part of the agent's input.** It reaches the agent word for word, so it must not name the oracle. Whoever writes the plan, a human now and an agent at step C, needs this rule.
+3. **A precise plan matters more than the choice of model.** The plan named the weak-test trap, and the agent avoided it.
+4. **Owner PRs and bot PRs take different review paths.** For a bot PR, the owner approves. For an owner PR, an admin bypass merges it with no second reviewer. The owner PRs are the factory changes, which touch the trust roots, so the riskiest changes get the least review.
