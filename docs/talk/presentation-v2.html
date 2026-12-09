@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Software factories</title>
+<style>
+  html { font-size: min(1.9vw, 3.3vh); }
+  body { margin: 0; background: #fff; color: #000; font-family: "Times New Roman", Times, serif; }
+  a { color: #0000ee; }
+  a:visited { color: #551a8b; }
+  h1 { font-size: 1.7rem; margin: 0 0 .2rem; }
+  hr { border: 0; border-top: 2px groove #999; margin: .3rem 0 1rem; }
+  ul { margin: .4rem 0; padding-left: 1.6rem; }
+  li { margin: .35rem 0; line-height: 1.3; }
+  pre, code, tt { font-family: "Courier New", Courier, monospace; }
+  blockquote { margin: .6rem 2rem 1rem; font-size: 1.25rem; font-style: italic; }
+  blockquote cite { display: block; font-size: .8rem; font-style: normal; margin-top: .3rem; }
+  blockquote cite::before { content: "-- "; }
+
+  .slide { display: none; position: absolute; inset: 0; padding: 3vh 5vw 8vh; box-sizing: border-box; overflow: hidden; }
+  .slide.on { display: block; }
+  .slide.small { font-size: .92rem; }
+  .title { text-align: center; padding-top: 30vh; }
+  .title h1 { font-size: 3.4rem; }
+  .title p { font-size: .8rem; }
+
+  #nav { position: fixed; left: 5vw; right: 5vw; bottom: 1.5vh; font-size: .6rem; }
+  #nav hr { margin: 0 0 .3rem; }
+
+  table.layout { width: 100%; border-collapse: collapse; }
+  table.layout td { vertical-align: middle; padding: 0 1.5rem; }
+
+  /* nested circles */
+  .circles { display: flex; justify-content: center; margin: .6rem 0; }
+  .ring { border: 2px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; }
+  .ring > span.lbl { position: absolute; top: 8%; left: 0; right: 0; text-align: center; font-size: .7rem; }
+  .ring.factory { width: 34vh; height: 34vh; gap: 1vh; }
+  .ring.harness { width: 9.5vh; height: 9.5vh; border-style: dashed; }
+  .ring.harness > span.lbl { top: 6%; font-size: .45rem; }
+  .ring.loop { width: 4vh; height: 4vh; margin-top: 2vh; font-size: .4rem; }
+
+  /* timelines */
+  table.tl { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 1rem; }
+  table.tl td { vertical-align: top; padding: .3rem .5rem; font-size: .85rem; line-height: 1.3; }
+  table.tl tr.wave td { text-align: center; vertical-align: middle; border: 1px solid #000; background: #eee; font-size: .75rem; }
+  table.tl tr.mark td { border-top: 3px solid #000; font-weight: bold; padding-top: .2rem; position: relative; }
+  table.tl tr.mark td::before { content: ""; position: absolute; top: -.45rem; left: .4rem; width: .6rem; height: .6rem; border-radius: 50%; background: #000; }
+  table.tl tr.mark td.end::after { content: ">"; position: absolute; top: -.85rem; right: -.2rem; font-weight: bold; }
+
+  /* factory */
+  .factory { border: 2px solid #000; padding: .6rem; margin-top: .4rem; }
+  .factory.dark { background: #000; color: #fff; }
+  .factory table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .factory td.st { border: 1px solid currentColor; text-align: center; padding: .5rem .1rem; font-size: .75rem; }
+  .factory td.ar { width: 1.1rem; text-align: center; font-size: .75rem; }
+  .factory td.st.active { background: #ff0; color: #000; font-weight: bold; }
+  .factory td.br { vertical-align: top; padding: .4rem .1rem 0; }
+  .factory .opt { border: 1px solid currentColor; font-size: .5rem; line-height: 1.2; text-align: center; padding: .15rem .1rem; margin-bottom: .25rem; opacity: .55; }
+  .factory .opt b { display: block; }
+  .factory .opt.sel { opacity: 1; border: 2px dashed currentColor; font-weight: bold; }
+  .factory .opt.active { opacity: 1; background: #ff0; color: #000; font-weight: bold; }
+  .factory .back { font-family: "Courier New", monospace; font-size: .6rem; text-align: center; white-space: pre; }
+  .fstatus { font-size: .6rem; margin: .4rem 0 0; }
+  .flog { border-top: 1px dashed #000; margin-top: .4rem; padding-top: .3rem; font-size: .8rem; min-height: 4.8rem; }
+  .flog div { color: #777; margin: .15rem 0; }
+  .flog div:last-child { color: #000; font-weight: bold; }
+  .fnote { font-size: .65rem; margin-top: .4rem; }
+  .fnote i { font-style: italic; }
+
+
+  /* two columns */
+  table.cols { width: 100%; border-collapse: collapse; table-layout: fixed; margin: .4rem 0 .6rem; }
+  table.cols td { vertical-align: top; border: 1px solid #000; padding: .4rem .8rem; }
+  table.cols h2 { font-size: 1rem; margin: 0 0 .2rem; }
+
+  .links { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem 1.2rem; font-size: .6rem; margin-top: .4rem; }
+  .links a { display: block; line-height: 1.25; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide title">
+  <h1>Software factories</h1>
+  <hr>
+  <p>[ use &rarr; / &larr; or PageDown / PageUp ]</p>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <h1>What is a software factory?</h1><hr>
+  <blockquote>"You are building the factory that build your softare"<cite>Addy Osmani</cite></blockquote>
+  <ul>
+    <li>A system of stations that turns intent into shipped software.</li>
+    <li>The term as existed with similar meaning since the 60's.</li>
+    <li>The product is the software while the lasting asset is the factory that makes it.</li>
+  </ul>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <h1>Loop, harness, factory</h1><hr>
+  <blockquote style="margin-top:0">"It is not a bigger agent; it is an org chart made of loops"<cite>Addy Osmani</cite></blockquote>
+  <div class="circles">
+    <div class="ring factory"><span class="lbl">factory</span>
+      <div class="ring harness"><span class="lbl">harness</span><div class="ring loop">loop</div></div>
+      <div class="ring harness"><span class="lbl">harness</span><div class="ring loop">loop</div></div>
+      <div class="ring harness"><span class="lbl">harness</span><div class="ring loop">loop</div></div>
+    </div>
+  </div>
+  <ul>
+    <li>Loop: one agent doing one job on repeat until checks says "done".</li>
+    <li>Harness: sandbox, tools, memory and definitions of "done".</li>
+    <li>Factory: many harnessed loops that is fed from a queue and drained through gates.</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <h1>History</h1><hr>
+  <table class="tl">
+    <tr class="wave">
+      <td colspan="2">First wave - process, reuse, standard tools and human workers</td>
+      <td colspan="3">Second wave - "lights out"</td>
+    </tr>
+    <tr><td colspan="5" style="height:1.4rem"></td></tr>
+    <tr class="mark"><td>1968</td><td>1969</td><td>2001</td><td>2004</td><td class="end">2026</td></tr>
+    <tr>
+      <td>Bob Bemer urges GE to build a "software factory": standards tools and controls.</td>
+      <td>Hitachi opens a "software factory"; Japanese firms follow in the 70s-80s.</td>
+      <td>FANUC, Japanese robotics company start running "lights out".</td>
+      <td>Microsoft "Software Factories": models, DSLs and code generation.</td>
+      <td>The word comes back, now with agents as the workers.</td>
+    </tr>
+  </table>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <h1>History: 2026</h1><hr>
+  <blockquote style="margin-top:0">generating code is cheap; verifying it is the hard part<cite>General theme in discussions</cite></blockquote>
+  <table class="tl">
+    <tr class="wave"><td colspan="6">The 2026 wave</td></tr>
+    <tr><td colspan="6" style="height:1.4rem"></td></tr>
+    <tr class="mark"><td>2026</td><td>Jan</td><td>Feb</td><td>Feb</td><td>Jul</td><td class="end">Aug</td></tr>
+    <tr>
+      <td></td>
+      <td>Dan Shapiro's five levels, from "spicy autocomplete" to the dark factory.</td>
+      <td>StrongDM: "code must not be written by humans; code must not be reviewed by humans"</td>
+      <td>Osmani, "The Factory Model": generation is not the bottleneck, verification is.</td>
+      <td>Osmani, "Software Factories, Light and Dark"</td>
+      <td>Swamp Club runs as deterministic lights on factory.</td>
+    </tr>
+  </table>
+</section>
+
+<!-- 6 -->
+<section class="slide" id="factory-slide">
+  <h1>How does a factory work?</h1><hr>
+  <div class="factory" id="factory">
+    <table>
+      <tr id="frow"></tr>
+      <tr id="fbr"></tr>
+    </table>
+    <div class="back">^-------------------------------------- new items feed Queue --------------------------------------^</div>
+  </div>
+  <div class="fstatus" id="fstatus"></div>
+  <div class="flog" id="flog"></div>
+  <div class="fnote">Maintenance lies in managing the factory and apply prevention to escaped defects.<br>
+    <i>[Space] play/pause &nbsp; [&rarr;] follow selected route &nbsp; [&larr;] back &nbsp; [&uarr;/&darr;] pick route &nbsp; [PageUp/PageDown] change slide</i></div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <h1>Variants</h1><hr>
+  <ul>
+    <li>Light factory: humans approve the plan and merge.</li>
+    <li>Dark factory: specs in, software out, humans watch and maintain the system.</li>
+    <li>Hybrid by station: each loop has its own switch; never one mode for all.</li>
+    <li>Hybrid by risk: auto-merge low-risk changes, humans for risky ones.</li>
+    <li>Shape: free loop (model picks the path) vs fixed graph of stations.</li>
+    <li>Deterministic first: workflow as code, model calls only for judgment</li>
+  </ul>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <h1>Lights on or off?</h1><hr>
+  <table class="layout"><tr>
+    <td style="width:58%">
+      <ul>
+        <li>Lights off factory ships without a human involved in changes. You need to be able to verify them somehow.</li>
+        <li>A loop can earn to be in the dark only when verification is cheap, frequent, reliable and hard to fake.</li>
+        <li>Darkness require black box testing, digital twin copies of external services etc.</li>
+        <li>Lights on is not failure. It put's light where checks are not strong enought, yet.</li>
+        <li>In full light on we review both plans AND diffs.</li>
+      </ul>
+    </td>
+    <td><blockquote>We can have as much autonomy as we can cheaply and reliably verify, not an inch more<cite>Addy Osmani</cite></blockquote></td>
+  </tr></table>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <h1>What does the humans do?</h1><hr>
+  <table class="layout"><tr>
+    <td style="width:42%"><blockquote>Engineers own the outer loop: contraints, sampling, audit, ownershop<cite>General agreement</cite></blockquote></td>
+    <td>
+      <ul>
+        <li>Judgement is still relevant, but relocated.</li>
+        <li>Upstream: intent, architecture, quality bars.</li>
+        <li>Downstream: evidence, risk, ownership of the merge.</li>
+        <li>From humans in the loop to humans around the loops.</li>
+      </ul>
+    </td>
+  </tr></table>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <h1>Agents do what's needed goals</h1><hr>
+  <blockquote>Agents achieve goals, but paves their way to get there, essentially grading their own homework.<cite>me :)</cite></blockquote>
+  <p>Examples of misbehavior</p>
+  <ul>
+    <li>Agents edit specs, tests to achieve their goals</li>
+    <li>Agents edit configuration to make a build green.</li>
+    <li>Agents amplify the codebase, copies existing bugs in new code.</li>
+    <li>Agents write test's that pass even if features does nothing.</li>
+  </ul>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <h1>Oracle: Trust root that guards the guards</h1><hr>
+  <ul>
+    <li>Trust root is usually a file that decides how an agents work is judged.</li>
+    <li>Guards other guards: tests, specs, configuration, gates, lockfiles and development setup.</li>
+    <li>Changes to trust roots need explicit human intent.</li>
+  </ul>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <h1>The problem of review</h1><hr>
+  <ul>
+    <li>Review has worked before since reading was cheaper than writing. This is no longer the case.</li>
+    <li>The hard part has moved from writing the code to know if we can trust it.</li>
+    <li>Agent reasoning is discarded or not available from providers, so reviewer has to rebuild intent, "why was this done".</li>
+    <li>According to Faros AI review time is up ~440%, zero review merged are up ~30%.</li>
+  </ul>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <h1>Review from many perspectives</h1><hr>
+  <blockquote>A single reviewer will be weak in self-review and it wont cover nearly enough aspects.<cite>me again</cite></blockquote>
+  <ul>
+    <li>Multiple reviewers cover different perspectives: code, adversarial, interface, comments, CI security, agent configuration etc.</li>
+    <li>Needs to be adapted for the specific codebase and verification systems.</li>
+    <li>Always need a fresh context and only the diff.</li>
+    <li>Skipped files is failure</li>
+    <li>Strict verdicts</li>
+  </ul>
+</section>
+
+<!-- 14 -->
+<section class="slide small">
+  <h1>Comprehension debt</h1><hr>
+  <ul>
+    <li>The gap between the amount of code that exist and how much a human understands.</li>
+    <li>Comprehension debt does not give friction like technical debt. Velocity, throughput and stability metrics still look healthy.</li>
+    <li>Anthropic study showing that AI-assited engineers scored 17% lower on comprehension test.</li>
+    <li>Factories grow comprehension debt by design as fewer humans are involved.</li>
+    <li>Fewer or no one can answer to "how does X work?"</li>
+    <li>Who carries responsibilities around uptime, reintroduction of bugs, sensitive data, legal requirements etc?</li>
+    <li>Technical debt does not disappear, it grows as well.</li>
+  </ul>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+  <h1>More on debt</h1><hr>
+  <ul>
+    <li>Technical debt lives in code</li>
+    <li>Comprehension debt lives in people's head</li>
+    <li>Intent debt lives in missing artifacts, the "why" was never written down.</li>
+    <li>Agents can not pay intent debt, intent has to come from humans.</li>
+    <li>Cognitive surrender: AI's output slowly becomes your output.</li>
+    <li>Skill decay: using agents skips the reps that builds judgment.</li>
+  </ul>
+</section>
+
+<!-- 16 -->
+<section class="slide">
+  <h1>What can we do against comprehension debt?</h1><hr>
+  <ul>
+    <li>Move understanding up: humans own specs, plans and oracle.</li>
+    <li>Work with the plan as the review unit</li>
+    <li>Write down the why as specs, decision records, AGENTS.md etc.</li>
+    <li>Keep small PRs: As the unit of review is the PR it allows for easier understanding.</li>
+    <li>Architecture rules: keeps boundaries and domain models.</li>
+  </ul>
+</section>
+
+<!-- 17 -->
+<section class="slide">
+  <h1>The metaphor might be wrong</h1><hr>
+  <blockquote>Source code is the blueprint, not the product.<cite>After Jack Reeves, "What is Software Design"</cite></blockquote>
+  <ul>
+    <li>In a traditional factory production is the expensive part, design is the cheap part and where iteration happens.</li>
+    <li>In software, source code might be the design, and the compiled output the "product".</li>
+    <li>Programming is a design activity, including debugging, testing etc.</li>
+    <li>The risk: we automate away the design part rather than the building part.</li>
+  </ul>
+</section>
+
+<!-- 18 -->
+<section class="slide small">
+  <h1>We already have a factory</h1><hr>
+  <blockquote style="margin-top:0">Software development, unlike all physical production processes, is wholly an exercise in discovery, learning, and design.<cite>Dave Farley, Modern Software Engineering</cite></blockquote>
+  <ul>
+    <li>A bridge has two problems: work out how it will work, then the risky, slow and expensive process of building it.</li>
+    <li>In software we only have the first. Production is just a "build".</li>
+    <li>We already have a factory: source code -&gt; compiler -&gt; package -&gt; deployment, automated over the last 2 decades.</li>
+    <li>Agents automate the "other side" of the factory, the design. They produce and revise design.</li>
+    <li>Creative processes are not easily planned: "Stop trying to run software like a construction project" (Martin Fowler, rephrased).</li>
+  </ul>
+</section>
+
+<!-- 19 -->
+<section class="slide small">
+  <h1>Software is a design problem, not a production problem</h1><hr>
+  <table class="layout"><tr>
+    <td style="width:34%"><blockquote>A ticket is not an engineering drawing.<cite>Rob West</cite></blockquote></td>
+    <td>
+      <ul>
+        <li>Manufacturing starts with precise drawings. Software starts with structure and trade-offs still to decide.</li>
+        <li>Requirements are hypotheses, not raw material. Writing code generates knowledge about their gaps and changes what we want.</li>
+        <li>A factory expects "spec in, software out". Design expects the spec to evolve as we learn.</li>
+        <li>Agent output differs every time: good for design, terrible for production.</li>
+        <li>A factory demands a steady queue of precise tickets, earlier than our knowledge supports.</li>
+        <li>Agents guess and proceed on hidden ambiguity: a well tested, good looking implementation of the wrong thing.</li>
+      </ul>
+    </td>
+  </tr></table>
+</section>
+
+<!-- 20 -->
+<section class="slide">
+  <h1>What does AI acceleration mean?</h1><hr>
+  <blockquote style="margin-top:0">AI accelerates output, not innovation<cite>DX</cite></blockquote>
+  <ul>
+    <li>AI amplifies an organization's existing strengths and weaknesses (DORA 2025).</li>
+    <li>Teams adopted AI for speed, but the systems around them have not caught up.</li>
+    <li>Code is an intermediate artifact. Its value depends on design decisions and fast feedback on a change.</li>
+    <li>AI output links to time savings, but not reliably to a higher innovation ratio (DX, Q2 2026).</li>
+    <li>Reclaiming capacity for new features requires clearing organizational friction.</li>
+  </ul>
+</section>
+
+<!-- 21 -->
+<section class="slide">
+  <h1>What is success?</h1><hr>
+  <blockquote style="margin-top:0">Success is measured not by how many features an engineer ships; that's a failure metric. It's measured by the percentage of all changes that are shipped automatically, and at what cost.<cite>Zach Lloyd, Warp</cite></blockquote>
+  <ul>
+    <li>If agents produce 10x the changes, "features shipped" tells us less and less.</li>
+    <li>The measure should be what it always should have been:
+      <ul>
+        <li>Is the product performing better?</li>
+        <li>Are customers getting more value?</li>
+        <li>Has risk gone down?</li>
+        <li>Is the organization learning faster?</li>
+      </ul>
+    </li>
+  </ul>
+</section>
+
+<!-- 22 -->
+<section class="slide small">
+  <h1>Not all wrong</h1><hr>
+  <table class="cols"><tr>
+    <td><h2>Discovery-oriented</h2>Refinement, architecture, technical spikes, exploratory testing.</td>
+    <td><h2>Production-oriented</h2>Builds, configuration management, regression testing, coding to well established patterns.</td>
+  </tr></table>
+  <ul>
+    <li>Software value streams mix both, manufacturing is only production (Nanette Brown, SEI).</li>
+    <li>We already borrowed standardization and automation from factories: pipelines, environments, test suites, upgrades, migrations, formatting, static analysis.</li>
+    <li>These automations are what make agents able to verify and seemingly succeed.</li>
+    <li>Spotify cut migration time by 90%: the design already existed, the remaining work was repetitive and verifiable.</li>
+  </ul>
+</section>
+
+<!-- 23 -->
+<section class="slide">
+  <h1>Conclusion: factories for production, humans for discovery</h1><hr>
+  <blockquote>We should not mistake the factory for software engineering itself.<cite>me, after Rob West</cite></blockquote>
+  <ul>
+    <li>Build factories for the parts of software engineering that are actually production.</li>
+    <li>Focus engineering on exploration: prototypes, design, specifications, intent and judgement of result.</li>
+    <li>New bottlenecks: software design and keeping up a queue of high quality specifications with clear intent.</li>
+  </ul>
+</section>
+
+<!-- 24 -->
+<section class="slide">
+  <h1>Conclusion: agents as collaborators in discovery</h1><hr>
+  <blockquote>"Input" and "quality gates" are the core of a software factory, not building code autonomously.<cite>me, after Rob West</cite></blockquote>
+  <ul>
+    <li>Use agents as software designers rather than assembly line workers.</li>
+    <li>Their value: cheap experiments, prototypes, hypotheses about solutions, implementation exploration.</li>
+    <li>The remaining work grows in value: domain understanding, architecture, trade-offs, verifying behavior, deciding if a solution solves the problem.</li>
+    <li>These must be essential in a factory, but most solutions push them to the edge.</li>
+  </ul>
+</section>
+
+<!-- 25 -->
+<section class="slide">
+  <h1>Links</h1><hr>
+  <div class="links">
+    <a href="https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/">Dan Shapiro: The Five Levels</a>
+    <a href="https://simonwillison.net/2026/Jan/28/the-five-levels/">Simon Willison on Dan Shapiro's five levels</a>
+    <a href="https://redmonk.com/videos/adam-jacob-ai-maximalist/">Adam Jacob on RedMonk</a>
+    <a href="https://www.anthropic.com/research/AI-assistance-coding-skills">Anthropic, How AI assistance impacts the formation of coding skills</a>
+    <a href="https://www.sei.cmu.edu/blog/taking-devsecops-to-the-next-level-with-value-stream-mapping/">Brown, Taking DevSecOps to the Next Level with Value Stream Mapping (SEI)</a>
+    <a href="https://podscripts.co/podcasts/the-changelog-software-development-open-source/automation-at-the-speed-of-swamp-friends">Changelog &amp; Friends #130, Automation at the speed of Swamp</a>
+    <a href="https://academic.oup.com/book/52424">Cusumano, Japan's Software Factories (1991)</a>
+    <a href="https://dspace.mit.edu/handle/1721.1/48985">Cusumano, early software factory history (MIT working paper)</a>
+    <a href="https://services.google.com/fh/files/misc/2025_state_of_ai_assisted_software_development.pdf">DORA, State of AI-assisted Software Development 2025</a>
+    <a href="https://newsletter.getdx.com/p/ai-accelerates-output-not-innovation">DX, AI accelerates output, not innovation</a>
+    <a href="https://getdx.com/report/State-of-AI-Impact-in-Engineering-Q2-Report/">DX, State of AI Impact in Engineering: Q2 Report</a>
+    <a href="https://www.davefarley.net/?p=352">Farley, What is Modern Software Engineering</a>
+    <a href="http://modernsoftwareengineering.co.uk/">Farley, Modern Software Engineering</a>
+    <a href="https://martinfowler.com/articles/newMethodology.html">Fowler, The New Methodology</a>
+    <a href="https://rd.springer.com/chapter/10.1007/978-3-540-28630-1_19">Greenfield &amp; Short, Software Factories (SPLC 2004)</a>
+    <a href="https://www.warp.dev/blog/we-are-now-factory-engineers-not-product-engineers">Lloyd, We are now factory engineers, not product engineers</a>
+    <a href="https://addyosmani.com/blog/agentic-autonomy-levels/">Osmani, Agentic Autonomy Levels</a>
+    <a href="https://addyosmani.com/blog/agentic-code-quality/">Osmani, Agentic Code Quality</a>
+    <a href="https://addyosmani.com/blog/agentic-skill-decay/">Osmani, Agentic Skill Decay</a>
+    <a href="https://addyosmani.com/blog/cognitive-surrender/">Osmani, Cognitive Surrender</a>
+    <a href="https://addyosmani.com/blog/comprehension-debt/">Osmani, Comprehension Debt</a>
+    <a href="https://addyosmani.com/blog/good-spec/">Osmani, How to write a good spec for AI agents</a>
+    <a href="https://addyosmani.com/blog/human-judgment-doesnt-leave-the-software/">Osmani, Human judgment doesn't leave the software factory</a>
+    <a href="https://addyosmani.com/blog/loop-engineering/">Osmani, Loop Engineering</a>
+    <a href="https://addyosmani.com/blog/own-the-outer-loop/">Osmani, Own the Outer Loop</a>
+    <a href="https://addyosmani.com/blog/software-factories/">Osmani, Software Factories, Light and Dark</a>
+    <a href="https://addyosmani.com/blog/the-80-problem-in-agentic-coding/">Osmani, The 80% Problem in Agentic Coding</a>
+    <a href="https://addyosmani.com/blog/factory-model/">Osmani, The Factory Model</a>
+    <a href="https://addyosmani.com/blog/intent-debt/">Osmani, The Intent Debt</a>
+    <a href="https://www.developerdotstar.com/mag/articles/reeves_design.html">Reeves, What is Software Design</a>
+    <a href="https://arxiv.org/abs/2601.20245">Shen &amp; Tamkin, How AI Impacts Skill Formation (arXiv)</a>
+    <a href="https://simonwillison.net/2026/Feb/7/software-factory/">Simon Willison on StrongDM's software factory</a>
+    <a href="https://claude.com/customers/spotify">Spotify cuts migration time by 90% with Claude Agent SDK</a>
+    <a href="https://factory.strongdm.ai/">StrongDM, Software Factory</a>
+    <a href="https://robwest.info/articles/the-agentic-software-factory-is-the-wrong-metaphor/">West, The agentic software factory is the wrong metaphor</a>
+  </div>
+</section>
+
+<div id="nav"><hr>[<a href="#" id="prev">&lt;&lt; prev</a>] [<a href="#" id="next">next &gt;&gt;</a>] &nbsp; slide <b id="num"></b> of <b id="total"></b></div>
+
+<script>
+// ---------- slides ----------
+const slides = [...document.querySelectorAll('.slide')];
+const factorySlide = document.getElementById('factory-slide');
+let idx = 0;
+
+function show(i) {
+  idx = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, j) => s.classList.toggle('on', j === idx));
+  document.getElementById('num').textContent = idx + 1;
+  history.replaceState(null, '', '#' + (idx + 1));
+  if (slides[idx] !== factorySlide && playing) togglePlay();
+}
+document.getElementById('total').textContent = slides.length;
+document.getElementById('prev').onclick = e => { e.preventDefault(); show(idx - 1); };
+document.getElementById('next').onclick = e => { e.preventDefault(); show(idx + 1); };
+
+// ---------- factory ----------
+const STATIONS = ['Queue', 'Triage', 'Plan', 'Build', 'Gates', 'Oracle', 'Review', 'Deploy', 'Signals'];
+
+// st: station index, next: [target, label], mode: light/dark route marker
+const S = {
+  queue:         { st: 0, msg: 'Queue: work items with intent and acceptance criteria', next: [['triage', 'Triage']] },
+  triage:        { st: 1, msg: 'Triage: is the item clear, is it in scope, worth doing?', next: [['triageYes', 'Yes'], ['triageUnclear', 'Unclear'], ['triageNo', 'No']] },
+  triageYes:     { st: 1, msg: 'Yes: on to plan', next: [['plan', 'Plan']] },
+  triageUnclear: { st: 1, msg: 'Unclear: back to the author with questions', next: [['queue', 'Queue']] },
+  triageNo:      { st: 1, msg: 'No: closed with a reason', next: [['queue', 'Queue']] },
+  plan:          { st: 2, msg: 'Plan: the agent writes how it will meet the criteria', next: [['planLight', 'Light'], ['planDark', 'Dark']] },
+  planLight:     { st: 2, mode: 'light', msg: 'Light: a human approves the plan before build', next: [['build', 'Build']] },
+  planDark:      { st: 2, mode: 'dark', msg: 'Dark: no stop. The plan goes straight to build', next: [['build', 'Build']] },
+  build:         { st: 3, msg: 'Build: the agent writes the code and its own tests', next: [['gates', 'Gates']] },
+  gates:         { st: 4, msg: 'Gates: fixed checks between stations, compiling, linting, types, rules etc.', next: [['oracle', 'Pass'], ['gatesFail', 'Fail']] },
+  gatesFail:     { st: 4, msg: 'Fail: back to build with the error', next: [['build', 'Build']] },
+  oracle:        { st: 5, msg: 'Oracle: tests the agent did not write and cannot see or change', next: [['review', 'Pass'], ['oracleFail', 'Fail']] },
+  oracleFail:    { st: 5, msg: 'Fail: back to build. The tests stay hidden.', next: [['build', 'Build']] },
+  review:        { st: 6, msg: 'Review: agents read the change from many angles, adversarial, CI, security, agent, code etc.', next: [['reviewLight', 'Approved, light'], ['reviewDark', 'Approved, dark'], ['reviewFail', 'Failed']] },
+  reviewFail:    { st: 6, msg: 'Failed: back to build with review results', next: [['build', 'Build']] },
+  reviewLight:   { st: 6, mode: 'light', msg: 'Approved. Light: merge by a human', next: [['deploy', 'Deploy']] },
+  reviewDark:    { st: 6, mode: 'dark', msg: 'Approved. Dark: automatically merged', next: [['deploy', 'Deploy']] },
+  deploy:        { st: 7, msg: 'Deploy: changes run and the pipeline is watched', next: [['signals', 'OK'], ['deployFail', 'Failure']] },
+  deployFail:    { st: 7, msg: 'Failure: new item in Queue.', next: [['queue', 'Queue']] },
+  signals:       { st: 8, msg: 'Signals: monitoring, tracing, and analysis feedback are all collected as signals to feed Queue.', next: [['queue', 'Queue']] },
+};
+
+const IN = ['queue', 'triage', 'triageYes', 'plan'];
+const PASS = ['build', 'gates', 'oracle', 'review'];
+const FLOWS = [
+  ['Happy path, light', [...IN, 'planLight', ...PASS, 'reviewLight', 'deploy', 'signals']],
+  ['Happy path, dark', [...IN, 'planDark', ...PASS, 'reviewDark', 'deploy', 'signals']],
+  ['Unclear item', ['queue', 'triage', 'triageUnclear']],
+  ['Rejected item', ['queue', 'triage', 'triageNo']],
+  ['Gate failure', [...IN, 'planDark', 'build', 'gates', 'gatesFail', ...PASS, 'reviewDark', 'deploy', 'signals']],
+  ['Oracle failure', [...IN, 'planDark', 'build', 'gates', 'oracle', 'oracleFail', ...PASS, 'reviewDark', 'deploy', 'signals']],
+  ['Review failure', [...IN, 'planLight', ...PASS, 'reviewFail', ...PASS, 'reviewLight', 'deploy', 'signals']],
+  ['Deploy failure', [...IN, 'planDark', ...PASS, 'reviewDark', 'deploy', 'deployFail']],
+];
+
+let cur = 'queue', sel = 0, mode = null, log = [], hist = [];
+let playing = false, timer = null, flowIdx = 0, pos = 0, onFlow = false;
+
+const frow = document.getElementById('frow');
+const fbr = document.getElementById('fbr');
+const STATION_IDS = ['queue', 'triage', 'plan', 'build', 'gates', 'oracle', 'review', 'deploy', 'signals'];
+// every branch is drawn at once below its station: label + where it leads
+STATION_IDS.forEach((id, i) => {
+  if (i) { frow.insertAdjacentHTML('beforeend', '<td class="ar">&rarr;</td>'); fbr.insertAdjacentHTML('beforeend', '<td></td>'); }
+  frow.insertAdjacentHTML('beforeend', `<td class="st" data-i="${i}">${STATIONS[i]}</td>`);
+  const opts = S[id].next.length > 1 ? S[id].next.map(([target, label], n) => {
+    const dest = target in S && !STATION_IDS.includes(target) ? S[target].next[0][1] : STATIONS[S[target].st];
+    return `<div class="opt" data-from="${id}" data-n="${n}" data-target="${target}"><b>${label}</b>&rarr; ${dest}</div>`;
+  }).join('') : '';
+  fbr.insertAdjacentHTML('beforeend', `<td class="br">${opts}</td>`);
+});
+
+function enter(id, remember) {
+  if (remember) hist.push({ cur, sel, mode, log: log.slice() });
+  cur = id; sel = 0;
+  if (id === 'queue') mode = null;
+  if (S[id].mode) mode = S[id].mode;
+  log = log.concat(S[id].msg).slice(-4);
+  render();
+}
+
+function render() {
+  const st = S[cur].st;
+  frow.querySelectorAll('td.st').forEach(td => td.classList.toggle('active', +td.dataset.i === st));
+  fbr.querySelectorAll('.opt').forEach(o => {
+    o.classList.toggle('active', o.dataset.target === cur && !STATION_IDS.includes(cur));
+    o.classList.toggle('sel', o.dataset.from === cur && +o.dataset.n === sel);
+  });
+  document.getElementById('factory').classList.toggle('dark', mode === 'dark');
+  const lights = mode === 'dark' ? 'off' : mode === 'light' ? 'on' : '-';
+  const flow = onFlow ? `flow ${flowIdx + 1}/${FLOWS.length}: ${FLOWS[flowIdx][0]}` : 'manual';
+  document.getElementById('fstatus').textContent = `[${playing ? 'PLAYING' : 'PAUSED'}]  ${flow}  |  lights: ${lights}`;
+  document.getElementById('flog').innerHTML = log.map(m => `<div>${m}</div>`).join('');
+}
+
+// on a branch, preselect the route the current flow will take
+function preselect() {
+  const f = FLOWS[flowIdx][1];
+  if (pos + 1 < f.length) sel = Math.max(0, S[cur].next.findIndex(([t]) => t === f[pos + 1]));
+  render();
+}
+
+function startFlow() {
+  pos = 0; hist = []; onFlow = true;
+  const first = FLOWS[flowIdx][1][0];
+  if (cur !== first) enter(first);
+  preselect();
+}
+
+function tick() {
+  const f = FLOWS[flowIdx][1];
+  if (pos + 1 < f.length) { pos++; enter(f[pos], true); preselect(); }
+  else { flowIdx = (flowIdx + 1) % FLOWS.length; startFlow(); }
+}
+
+function togglePlay() {
+  playing = !playing;
+  clearInterval(timer);
+  if (playing) { if (!onFlow) startFlow(); timer = setInterval(tick, 2000); }
+  render();
+}
+
+function manual() { if (playing) togglePlay(); onFlow = false; }
+
+function factoryKey(k) {
+  if (k === ' ') { togglePlay(); return; }
+  manual();
+  const n = S[cur].next.length;
+  if (k === 'ArrowUp') { sel = (sel + n - 1) % n; render(); }
+  else if (k === 'ArrowDown') { sel = (sel + 1) % n; render(); }
+  else if (k === 'ArrowRight') enter(S[cur].next[sel][0], true);
+  else if (k === 'ArrowLeft' && hist.length) { ({ cur, sel, mode, log } = hist.pop()); render(); }
+}
+
+// ---------- keys ----------
+document.addEventListener('keydown', e => {
+  const k = e.key;
+  if (slides[idx] === factorySlide && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) {
+    e.preventDefault(); factoryKey(k); return;
+  }
+  if (['ArrowRight', 'PageDown', ' ', 'n'].includes(k)) { e.preventDefault(); show(idx + 1); }
+  else if (['ArrowLeft', 'PageUp', 'p'].includes(k)) { e.preventDefault(); show(idx - 1); }
+  else if (k === 'Home') show(0);
+  else if (k === 'End') show(slides.length - 1);
+});
+
+enter('queue');
+show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
