@@ -34,6 +34,17 @@ const PROTECTION = {
   allow_deletions: false,
 };
 
+// GATE trigger: GitHub blocks pull_request_target in public repos unless an Actions event policy allows it.
+// Scoped to the gate workflow: an event rule also limits which events its target workflows may run on.
+const POLICY_API = ["-H", "X-GitHub-Api-Version: 2026-03-10"];
+const ACTIONS_POLICY = {
+  name: "gates: allow pull_request_target",
+  enforcement: "active",
+  conditions: { workflow_path: { include: [".github/workflows/gates.yml"], exclude: [] as string[] } },
+  rules: [{ type: "restrict_action_events", parameters: { allowed_events: ["pull_request_target"] } }],
+};
+type Policy = typeof ACTIONS_POLICY & { id: number; source_type: string };
+
 // Not scriptable: secret values and GitHub Apps. `assert` checks they exist; App permissions are checked by hand.
 // Every App: webhook off, no OAuth/Device Flow, installable on this account only, installed on this repo only.
 // Unlisted permissions: No access (Workflows in particular).
@@ -77,11 +88,25 @@ const tryGh = (args: string[]): string | undefined => {
 };
 const repo = gh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
 
+function actionsPolicy(): Policy | undefined {
+  const res: { policies: Policy[] }[] = JSON.parse(
+    gh(["api", ...POLICY_API, "--paginate", "--slurp", `repos/${repo}/actions/policies?has_parents=false`]),
+  );
+  const found = res
+    .flatMap((r) => r.policies)
+    .find((p) => p.source_type === "Repository" && p.name === ACTIONS_POLICY.name);
+  // The list leaves conditions and rules null; the single GET has them.
+  return found && JSON.parse(gh(["api", ...POLICY_API, `repos/${repo}/actions/policies/${found.id}`]));
+}
+
 function setup() {
   for (const l of LABELS) {
     gh(["label", "create", l.name, "--color", l.color, "--description", l.description, "--force", "-R", repo]);
   }
   gh(["api", "-X", "PUT", `repos/${repo}/branches/main/protection`, "--input", "-"], JSON.stringify(PROTECTION));
+  const policy = actionsPolicy();
+  const [method, path] = policy ? ["PUT", `/${policy.id}`] : ["POST", ""];
+  gh(["api", ...POLICY_API, "-X", method, `repos/${repo}/actions/policies${path}`, "--input", "-"], JSON.stringify(ACTIONS_POLICY));
   console.log(`factory setup done for ${repo}`);
 }
 
@@ -127,6 +152,23 @@ function assert() {
       ["allow_deletions", have.allow_deletions?.enabled, want.allow_deletions],
     ];
     for (const [name, h, w] of fields) expect(h === w, `main protection ${name} is ${h}, want ${w}`, SETUP);
+  }
+
+  const policy = actionsPolicy();
+  expect(!!policy, `Actions policy "${ACTIONS_POLICY.name}" missing (gates.yml cannot start)`, SETUP);
+  if (policy) {
+    const list = (xs: string[] | undefined) => (xs ?? []).toSorted().join(",");
+    const path = policy.conditions?.workflow_path;
+    const want = ACTIONS_POLICY.conditions.workflow_path;
+    const events = (p: Pick<Policy, "rules"> | undefined) =>
+      (p?.rules ?? []).map((r) => `${r.type}:${list(r.parameters?.allowed_events)}`).toSorted().join(" ");
+    const fields: [string, unknown, unknown][] = [
+      ["enforcement", policy.enforcement, ACTIONS_POLICY.enforcement],
+      ["workflow_path.include", list(path?.include), list(want.include)],
+      ["workflow_path.exclude", list(path?.exclude), list(want.exclude)],
+      ["rules", events(policy), events(ACTIONS_POLICY)],
+    ];
+    for (const [name, h, w] of fields) expect(h === w, `Actions policy ${name} is ${h}, want ${w}`, SETUP);
   }
 
   const secrets: { name: string }[] = JSON.parse(gh(["secret", "list", "-R", repo, "--json", "name"]));
